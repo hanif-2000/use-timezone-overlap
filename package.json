@@ -1,6 +1,6 @@
 {
   "name": "use-timezone-overlap",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "React / React Native hook that shows your working hours in the visitor's time zone — 'online now', your current or next working window in their local time, and how many hours your days overlap. Handles DST, half-hour offsets and overnight shifts.",
   "type": "module",
   "exports": {
@@ -28,5 +28,5 @@
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/hanif-2000/use-timezone-overlap.git" },
   "bugs": { "url": "https://github.com/hanif-2000/use-timezone-overlap/issues" },
-  "homepage": "https://github.com/hanif-2000/use-timezone-overlap#readme"
+  "homepage": "https://lightcode.in"
 }
