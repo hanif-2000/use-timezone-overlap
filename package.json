@@ -1,14 +1,22 @@
 {
   "name": "use-timezone-overlap",
-  "version": "0.1.0",
-  "description": "React / React Native hook that shows your working hours in the visitor's time zone — 'online now', today's window in their local time, and how many hours your days overlap. Handles DST, half-hour offsets and overnight shifts.",
+  "version": "0.2.0",
+  "description": "React / React Native hook that shows your working hours in the visitor's time zone — 'online now', your current or next working window in their local time, and how many hours your days overlap. Handles DST, half-hour offsets and overnight shifts.",
   "type": "module",
   "exports": {
-    ".": "./src/index.js",
-    "./core": "./src/core.js"
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./core": {
+      "types": "./src/core.d.ts",
+      "default": "./src/core.js"
+    },
+    "./package.json": "./package.json"
   },
   "main": "./src/index.js",
-  "files": ["src", "README.md", "LICENSE"],
+  "types": "./src/index.d.ts",
+  "files": ["src", "README.md", "CHANGELOG.md", "LICENSE"],
   "sideEffects": false,
   "scripts": { "test": "node --test" },
   "engines": { "node": ">=18" },

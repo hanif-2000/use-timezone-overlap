@@ -20,6 +20,23 @@ function formatter(timeZone) {
 
 const WEEKDAYS = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
+/** True if `timeZone` is a time zone the runtime's Intl accepts. */
+export function isValidTimeZone(timeZone) {
+  if (typeof timeZone !== 'string' || !timeZone) return false;
+  try {
+    formatter(timeZone);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function assertTimeZone(timeZone, name) {
+  if (!isValidTimeZone(timeZone)) {
+    throw new Error(`Invalid ${name} "${timeZone}" — use an IANA time zone name, e.g. "Asia/Kolkata"`);
+  }
+}
+
 /** Wall-clock fields of an instant in a time zone. */
 export function wallClock(date, timeZone) {
   const p = Object.fromEntries(formatter(timeZone).formatToParts(date).map((x) => [x.type, x.value]));
@@ -37,53 +54,102 @@ export function offsetMinutes(date, timeZone) {
   return Math.round((asUtc - Math.floor(date.getTime() / 1000) * 1000) / MINUTE);
 }
 
-/** The instant at which a wall-clock time occurs in a time zone. */
-export function zonedTimeToDate({ year, month, day, hour = 0, minute = 0 }, timeZone) {
-  const naive = Date.UTC(year, month - 1, day, hour, minute);
-  let guess = naive - offsetMinutes(new Date(naive), timeZone) * MINUTE;
-  // Re-check once: the offset can differ on the other side of a DST change.
-  const second = naive - offsetMinutes(new Date(guess), timeZone) * MINUTE;
-  if (second !== guess) guess = second;
-  return new Date(guess);
+function wallAsUtc(t, timeZone) {
+  const w = wallClock(new Date(t), timeZone);
+  return Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute);
 }
 
-/** Parse "09:30" into minutes after midnight. */
+/**
+ * The instant at which a wall-clock time occurs in a time zone.
+ * Out-of-range fields roll over like `Date.UTC` (hour 24 = next day 00:00).
+ * - A time that occurs twice (DST ends) resolves to the earlier occurrence.
+ * - A time that does not exist (DST starts) moves forward by the length of the
+ *   gap, e.g. 02:30 on a US spring-forward day → 03:30 (Temporal "compatible").
+ */
+export function zonedTimeToDate({ year, month, day, hour = 0, minute = 0 }, timeZone) {
+  const naive = Date.UTC(year, month - 1, day, hour, minute);
+  const offsets = [
+    ...new Set([naive - DAY_MS, naive, naive + DAY_MS].map((t) => offsetMinutes(new Date(t), timeZone))),
+  ];
+  const exact = offsets
+    .map((o) => naive - o * MINUTE)
+    .filter((t) => wallAsUtc(t, timeZone) === naive)
+    .sort((a, b) => a - b);
+  if (exact.length) return new Date(exact[0]);
+  // In a gap: apply the offset from before the change, which lands after it.
+  return new Date(naive - Math.min(...offsets) * MINUTE);
+}
+
+/** Parse "09:30" into minutes after midnight. Accepts 00:00–23:59 and exactly "24:00". */
 export function parseHm(value) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(value).trim());
-  if (!m || +m[1] > 24 || +m[2] > 59) throw new Error(`Invalid time "${value}" — use HH:MM, e.g. "09:30"`);
-  return +m[1] * 60 + +m[2];
+  const h = m ? +m[1] : NaN;
+  const min = m ? +m[2] : NaN;
+  if (!m || min > 59 || h > 24 || (h === 24 && min !== 0)) {
+    throw new Error(`Invalid time "${value}" — use HH:MM from 00:00 to 23:59 (or "24:00"), e.g. "09:30"`);
+  }
+  return h * 60 + min;
 }
 
 export function viewerTimeZone() {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return isValidTimeZone(tz) ? tz : 'UTC';
   } catch {
     return 'UTC';
   }
 }
 
-/** Working window [start, end) for the local day containing `date`, in the host zone. */
-function windowForDay(date, cfg, dayShift = 0) {
-  const w = wallClock(new Date(date.getTime() + dayShift * DAY_MS), cfg.timeZone);
-  const start = zonedTimeToDate({ year: w.year, month: w.month, day: w.day, hour: Math.floor(cfg.start / 60), minute: cfg.start % 60 }, cfg.timeZone);
-  const endDay = cfg.end <= cfg.start ? 1 : 0; // overnight shift ends the next day
-  const endBase = wallClock(new Date(start.getTime() + endDay * DAY_MS), cfg.timeZone);
-  const end = zonedTimeToDate({ year: endBase.year, month: endBase.month, day: endBase.day, hour: Math.floor(cfg.end / 60), minute: cfg.end % 60 }, cfg.timeZone);
-  return { start, end, weekday: w.weekday };
+/** The calendar date `days` after `date` — pure calendar arithmetic, no time zones involved. */
+function addDays({ year, month, day }, days) {
+  const d = new Date(Date.UTC(year, month - 1, day + days));
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), weekday: d.getUTCDay() };
 }
 
-function config(opts) {
-  if (!opts?.timeZone) throw new Error('timeZone is required, e.g. "Asia/Kolkata"');
+const dayNumber = ({ year, month, day }) => Date.UTC(year, month - 1, day) / DAY_MS;
+
+/** The working window [start, end) that starts on calendar date `date` in `cfg.timeZone`. */
+function windowOn(date, cfg) {
+  const d = addDays(date, 0);
+  const start = zonedTimeToDate({ ...d, hour: Math.floor(cfg.start / 60), minute: cfg.start % 60 }, cfg.timeZone);
+  const endDate = addDays(d, cfg.end <= cfg.start ? 1 : 0); // overnight shift ends the next day
+  const end = zonedTimeToDate({ ...endDate, hour: Math.floor(cfg.end / 60), minute: cfg.end % 60 }, cfg.timeZone);
+  return { start, end, weekday: d.weekday };
+}
+
+function config(opts, name) {
+  if (!opts?.timeZone) throw new Error(`${name} is required, e.g. "Asia/Kolkata"`);
+  assertTimeZone(opts.timeZone, name);
+  const start = parseHm(opts.start ?? '09:00');
+  if (start === 1440) throw new Error('A working day cannot start at "24:00" — use "00:00"');
+  const workDays = opts.workDays ?? [1, 2, 3, 4, 5];
+  if (!Array.isArray(workDays) || workDays.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
+    throw new Error('workDays must be an array of weekday numbers 0–6 (0 = Sunday)');
+  }
+  return { timeZone: opts.timeZone, start, end: parseHm(opts.end ?? '17:00'), workDays };
+}
+
+const fmtCache = new Map();
+const TIME = { hour: 'numeric', minute: '2-digit' };
+function fmt(date, timeZone, locale, options = TIME) {
+  const key = `${locale ?? ''}|${timeZone}|${options === TIME ? 't' : 'w'}`;
+  let f = fmtCache.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale, { timeZone, ...options });
+    fmtCache.set(key, f);
+  }
+  return f.format(date);
+}
+
+function describe(win, viewerTz, locale, now) {
   return {
-    timeZone: opts.timeZone,
-    start: parseHm(opts.start ?? '09:00'),
-    end: parseHm(opts.end ?? '17:00'),
-    workDays: opts.workDays ?? [1, 2, 3, 4, 5],
+    start: win.start,
+    end: win.end,
+    startInViewer: fmt(win.start, viewerTz, locale),
+    endInViewer: fmt(win.end, viewerTz, locale),
+    startDayInViewer: fmt(win.start, viewerTz, locale, { weekday: 'short' }),
+    startsInMinutes: Math.ceil((win.start.getTime() - now.getTime()) / MINUTE),
   };
-}
-
-function fmt(date, timeZone, locale) {
-  return new Intl.DateTimeFormat(locale, { timeZone, hour: 'numeric', minute: '2-digit' }).format(date);
 }
 
 /**
@@ -100,28 +166,41 @@ function fmt(date, timeZone, locale) {
  * @param {string} [options.locale]      Locale for formatted times
  */
 export function getOverlap(options) {
-  const host = config(options);
+  const host = config(options, 'timeZone');
   const now = options.now ?? new Date();
   const viewerTz = options.viewerTimeZone ?? viewerTimeZone();
+  const viewer = config(
+    { timeZone: viewerTz, start: options.viewerHours?.start, end: options.viewerHours?.end },
+    'viewerTimeZone',
+  );
   const locale = options.locale;
+  const t = now.getTime();
+  const works = (w) => host.workDays.includes(w.weekday);
 
-  // Today's host window (in host-local days). For overnight shifts, yesterday's
-  // window may still be running.
-  let today = windowForDay(now, host, 0);
-  if (host.end <= host.start && now < today.start) {
-    const y = windowForDay(now, host, -1);
-    if (now < y.end) today = y;
+  // A window belongs to the host calendar day it starts on, so an overnight
+  // shift that started yesterday may still be running.
+  const hostToday = addDays(wallClock(now, host.timeZone), 0);
+  let current = null;
+  for (const k of [-1, 0]) {
+    const w = windowOn(addDays(hostToday, k), host);
+    if (works(w) && t >= w.start.getTime() && t < w.end.getTime()) current = w;
   }
-  const isWorkDay = host.workDays.includes(today.weekday);
-  const isWorkingNow = isWorkDay && now >= today.start && now < today.end;
 
-  // Overlap with the viewer's own working day (the viewer's "today").
-  const viewer = config({ timeZone: viewerTz, start: options.viewerHours?.start, end: options.viewerHours?.end });
-  const vDay = windowForDay(now, viewer, 0);
+  let next = null;
+  for (let k = 0; k <= 8 && !next && host.workDays.length; k++) {
+    const w = windowOn(addDays(hostToday, k), host);
+    if (works(w) && w.start.getTime() > t) next = w;
+  }
+
+  // Overlap with the viewer's working window on the viewer's current date.
+  // Each host calendar date is visited once, so a day is never counted twice.
+  const vDay = windowOn(wallClock(now, viewerTz), viewer);
+  const first = addDays(wallClock(vDay.start, host.timeZone), -1);
+  const last = dayNumber(wallClock(vDay.end, host.timeZone));
   let overlapMinutes = 0;
-  for (const shift of [-1, 0, 1]) {
-    const h = windowForDay(now, host, shift);
-    if (!host.workDays.includes(h.weekday)) continue;
+  for (let d = first; dayNumber(d) <= last; d = addDays(d, 1)) {
+    if (!host.workDays.includes(d.weekday)) continue;
+    const h = windowOn(d, host);
     const from = Math.max(h.start.getTime(), vDay.start.getTime());
     const to = Math.min(h.end.getTime(), vDay.end.getTime());
     if (to > from) overlapMinutes += Math.round((to - from) / MINUTE);
@@ -133,14 +212,10 @@ export function getOverlap(options) {
     sameTimeZone: offsetMinutes(now, host.timeZone) === offsetMinutes(now, viewerTz),
     hostNow: fmt(now, host.timeZone, locale),
     viewerNow: fmt(now, viewerTz, locale),
-    isWorkingNow,
-    isWorkDay,
-    window: {
-      start: today.start,
-      end: today.end,
-      startInViewer: fmt(today.start, viewerTz, locale),
-      endInViewer: fmt(today.end, viewerTz, locale),
-    },
+    isWorkingNow: current !== null,
+    isWorkDay: works(hostToday),
+    window: current && describe(current, viewerTz, locale, now),
+    nextWindow: next && describe(next, viewerTz, locale, now),
     overlapMinutes,
     offsetDifferenceMinutes: offsetMinutes(now, viewerTz) - offsetMinutes(now, host.timeZone),
   };

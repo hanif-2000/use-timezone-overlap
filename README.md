@@ -12,12 +12,13 @@
 
 ---
 
-A React / React Native hook that shows **your working hours in the visitor's time zone** — whether you're online now, today's window in their local time, and how many hours your working days overlap.
+A React / React Native hook that shows **your working hours in the visitor's time zone** — whether you're online now, your current or next working window in their local time, and how many hours your working days overlap.
 
 Built for freelancers, agencies and remote teams: _"I'm online 11:30 PM – 11:30 AM your time · 2.5 h overlap with your day."_
 
-- Correct across **daylight saving time**, **half-hour and 45-minute offsets** (India, Nepal, Newfoundland…) and **overnight shifts** (22:00–06:00)
+- Correct across **daylight saving time** (including DST-change days in both zones, northern and southern hemisphere), **half-hour and 45-minute offsets** (India, Nepal, Newfoundland, Chatham…) and **overnight shifts** (22:00–06:00)
 - Detects the visitor's time zone automatically
+- TypeScript types included
 - Works in React and React Native; the pure function works anywhere
 - No dependencies — just `Intl.DateTimeFormat`
 
@@ -37,18 +38,38 @@ export function Availability() {
     end: '22:00',
   });
 
+  if (o.error) return null; // e.g. a mistyped time zone
   if (o.sameTimeZone) return <p>We're in the same time zone.</p>;
+
+  const w = o.window ?? o.nextWindow; // the shift in progress, else the next one
   return (
     <p>
-      {o.isWorkingNow ? '🟢 Online now. ' : ''}
-      My working hours are {o.window.startInViewer} – {o.window.endInViewer} your time
+      {o.isWorkingNow ? '🟢 Online now. ' : `Back ${w.startDayInViewer} ${w.startInViewer} your time. `}
+      My working hours are {w.startInViewer} – {w.endInViewer} your time
       {o.overlapMinutes > 0 && ` · ${(o.overlapMinutes / 60).toFixed(1)} h overlap with your day`}.
     </p>
   );
 }
 ```
 
-The hook re-computes every 30 seconds (`refreshMs`), so "online now" stays current.
+The hook re-computes when your current window ends or the next one starts, and at each minute boundary (so `hostNow` / `viewerNow` stay current) — never waiting longer than `refreshMs`. If you pass a fixed `now`, it doesn't refresh at all.
+
+### Next.js / server rendering
+
+The server doesn't know the visitor's time zone, and its clock differs from the browser's, so rendering the result on the server causes a hydration mismatch. Pass `ssr: true`: the hook returns `null` on the server and on the first client render, then the real result after mount.
+
+```jsx
+'use client';
+import { useTimezoneOverlap } from 'use-timezone-overlap';
+
+export function Availability() {
+  const o = useTimezoneOverlap({ timeZone: 'Asia/Kolkata', start: '10:00', end: '22:00', ssr: true });
+  if (!o || o.error) return null; // or a placeholder of the same size
+  return <p>{o.isWorkingNow ? 'Online now' : `Back at ${o.nextWindow.startInViewer} your time`}</p>;
+}
+```
+
+Alternatively, render on the server with an explicit `now` and `viewerTimeZone` (for example from a cookie) and pass the same values on the client.
 
 ### Without React
 
@@ -58,7 +79,7 @@ import { getOverlap } from 'use-timezone-overlap/core';
 getOverlap({
   timeZone: 'Asia/Kolkata', start: '10:00', end: '22:00',
   viewerTimeZone: 'America/New_York',
-  now: new Date('2026-11-16T06:17:42Z'),
+  now: new Date('2026-11-16T17:30:00Z'), // 11:00 PM in India: after hours
   locale: 'en-US',
 });
 ```
@@ -70,53 +91,66 @@ Real output:
   "hostTimeZone": "Asia/Kolkata",
   "viewerTimeZone": "America/New_York",
   "sameTimeZone": false,
-  "hostNow": "11:47 AM",
-  "viewerNow": "1:17 AM",
-  "isWorkingNow": true,
+  "hostNow": "11:00 PM",
+  "viewerNow": "12:30 PM",
+  "isWorkingNow": false,
   "isWorkDay": true,
-  "overlapMinutes": 150,
-  "offsetDifferenceMinutes": -630,
-  "window": {
-    "start": "2026-11-16T04:30:00.000Z",
-    "end": "2026-11-16T16:30:00.000Z",
+  "window": null,
+  "nextWindow": {
+    "start": "2026-11-17T04:30:00.000Z",
+    "end": "2026-11-17T16:30:00.000Z",
     "startInViewer": "11:30 PM",
-    "endInViewer": "11:30 AM"
-  }
+    "endInViewer": "11:30 AM",
+    "startDayInViewer": "Mon",
+    "startsInMinutes": 660
+  },
+  "overlapMinutes": 150,
+  "offsetDifferenceMinutes": -630
 }
 ```
+
+`getOverlap` throws an `Error` for an invalid time zone, time or `workDays`; the hook returns `{ error }` instead of throwing.
 
 ## Options
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `timeZone` | — (required) | Your IANA time zone, e.g. `"Asia/Kolkata"` |
-| `start` / `end` | `"09:00"` / `"17:00"` | Your working day in your time zone. `end` earlier than `start` means an overnight shift |
-| `workDays` | `[1,2,3,4,5]` | Your working weekdays (0 = Sunday) |
+| `start` / `end` | `"09:00"` / `"17:00"` | Your working day in your time zone, `"00:00"`–`"23:59"`; `end` may also be `"24:00"` (midnight). `end` earlier than (or equal to) `start` means an overnight shift |
+| `workDays` | `[1,2,3,4,5]` | Your working weekdays (0 = Sunday). An overnight shift belongs to the day it starts on |
 | `viewerTimeZone` | device time zone | The visitor's time zone |
 | `viewerHours` | `{ start: "09:00", end: "17:00" }` | The visitor's working day, used for `overlapMinutes` |
 | `locale` | runtime default | Locale for the formatted times |
-| `now` | current time | Fix the time (tests, SSR) |
-| `refreshMs` (hook only) | `30000` | How often to re-compute; `0` turns it off |
+| `now` | current time | Fix the time (tests, SSR). Turns the hook's refresh off |
+| `refreshMs` (hook only) | `60000` | Longest wait between re-computations; `0` turns refreshing off |
+| `ssr` (hook only) | `false` | Return `null` until mounted, for server rendering |
 
 ## Returns
 
 | Field | Description |
 | --- | --- |
-| `isWorkingNow` | Inside today's working window on a working day |
-| `isWorkDay` | Today is one of `workDays` (in your time zone) |
-| `window.start` / `window.end` | Today's window as `Date`s |
-| `window.startInViewer` / `window.endInViewer` | The same, formatted in the visitor's time zone |
-| `overlapMinutes` | Minutes your working day overlaps the visitor's working day |
+| `isWorkingNow` | A working window is in progress right now |
+| `isWorkDay` | Today (your calendar day, in your time zone) is one of `workDays` |
+| `window` | The working window in progress — `null` when you're off (after hours, before hours, or a day off) |
+| `nextWindow` | The next working window to start, skipping days off. `null` only if `workDays` is empty |
+| `…start` / `…end` | The window as `Date`s |
+| `…startInViewer` / `…endInViewer` | The same, formatted as times in the visitor's time zone |
+| `…startDayInViewer` | Weekday of the start in the visitor's time zone, e.g. `"Mon"` |
+| `…startsInMinutes` | Minutes from `now` until the start (negative once started) |
+| `overlapMinutes` | Minutes your working windows overlap the visitor's working window on the visitor's current date (whatever weekday it is for them) |
 | `hostNow` / `viewerNow` | Current time in each zone, formatted |
 | `sameTimeZone` | Both zones have the same offset right now |
 | `offsetDifferenceMinutes` | Visitor offset minus host offset |
+| `error` (hook only) | `null`, or the `Error` for invalid options (then no other fields) |
 
-Also exported from `use-timezone-overlap/core`: `offsetMinutes(date, timeZone)`, `zonedTimeToDate({year, month, day, hour, minute}, timeZone)`, `wallClock(date, timeZone)` and `viewerTimeZone()`.
+Also exported (from both entry points): `offsetMinutes(date, timeZone)`, `zonedTimeToDate({year, month, day, hour, minute}, timeZone)`, `wallClock(date, timeZone)`, `viewerTimeZone()`, `isValidTimeZone(timeZone)` and `parseHm("09:30")`.
+
+`zonedTimeToDate` resolves a local time that happens twice (when DST ends) to the earlier occurrence, and a local time that doesn't exist (when DST starts) by moving it forward by the gap — 02:30 on a US spring-forward day becomes 03:30, like Temporal's `"compatible"`.
 
 ## Notes
 
-- Needs `Intl.DateTimeFormat` with time zone support — available in modern browsers and Node. On React Native, check that your JavaScript engine's `Intl` supports the `timeZone` option.
-- When rendering on the server, pass `now` and `viewerTimeZone` (the server doesn't know the visitor's zone) or render the hook only on the client.
+- Needs `Intl.DateTimeFormat` with time zone support, including `formatToParts` and the `hourCycle` option — available in Node and modern browsers. **Not yet tested on React Native's Hermes engine**: check that your Hermes version's `Intl` supports `timeZone`, `formatToParts` and `hourCycle` before relying on it.
+- The package is ESM-only. With TypeScript `"moduleResolution": "bundler"` the types work as is; with `"node16"` / `"nodenext"`, import it from an ES module (`.mts` or `"type": "module"`).
 
 ## Sponsors
 
