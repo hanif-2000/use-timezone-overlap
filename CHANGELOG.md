@@ -1,0 +1,26 @@
+# Changelog
+
+## 0.2.0
+
+### Fixed
+- **Wrong "online now" around DST changes.** Days were stepped by adding 24 hours, which lands on the wrong date on 23- and 25-hour days. Now uses calendar-date arithmetic.
+  - An overnight shift starting after 23:00 on the night before clocks spring forward ran until the following day (31.5 h), so `isWorkingNow` was `true` all day (e.g. New York 23:30–07:00 on Sun 8 Mar 2026).
+  - Between 00:00 and 01:00 on the day after clocks spring forward, a running overnight shift showed as offline (e.g. New York 22:00–06:00 at Mon 9 Mar 2026 00:30).
+- **`overlapMinutes` doubled on a DST fall-back day** (e.g. Cairo host, Riyadh viewer, Thu 29 Oct 2026: 960 instead of 480). Each host day is now counted once.
+- **Nonexistent local times** (inside a spring-forward gap) now move forward by the gap, like Temporal's `"compatible"`: 02:30 New York on 8 Mar 2026 → 03:30 EDT (was 01:30 EST). Santiago's skipped midnight no longer jumps to the day before. Repeated times (fall-back) still resolve to the earlier occurrence.
+- **Time validation**: `start` / `end` accept `00:00`–`23:59` and exactly `"24:00"` (end only). `"24:30"`, `"24:59"` etc. are rejected.
+
+### Added
+- `nextWindow`: the next working window to start, skipping days off, with `startInViewer`, `endInViewer`, `startDayInViewer` and `startsInMinutes` (also on `window`).
+- TypeScript types for both entry points (`types` in the exports map).
+- Up-front time zone validation: `getOverlap` throws an `Error` naming the bad `timeZone` / `viewerTimeZone`; `isValidTimeZone()` and `parseHm()` are exported. `workDays` is validated too.
+- Hook: `ssr: true` returns `null` until mounted, avoiding hydration mismatches in Next.js.
+- Hook: invalid options return `{ error }` instead of throwing during render. Successful results carry `error: null`.
+
+### Changed (breaking)
+- `window` is now the working window **in progress**, or `null` when you're off (before or after hours, or a day off). Previously it was always today's hours, even on days off or after they had ended. Use `o.window ?? o.nextWindow` for "my hours" text.
+- Hook refresh: re-computes at the next window start/end and each minute boundary, capped by `refreshMs` (default now `60000`, was a fixed 30 s interval). No refresh when `now` is passed.
+
+## 0.1.0
+
+- First release.
