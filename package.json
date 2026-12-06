@@ -1,6 +1,6 @@
 {
   "name": "use-timezone-overlap",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "React / React Native hook that shows your working hours in the visitor's time zone — 'online now', your current or next working window in their local time, and how many hours your days overlap. Handles DST, half-hour offsets and overnight shifts.",
   "type": "module",
   "exports": {
@@ -16,17 +16,59 @@
   },
   "main": "./src/index.js",
   "types": "./src/index.d.ts",
-  "files": ["src", "README.md", "CHANGELOG.md", "LICENSE"],
+  "files": [
+    "src",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "sideEffects": false,
-  "scripts": { "test": "node --test" },
-  "engines": { "node": ">=18" },
-  "peerDependencies": { "react": ">=16.8" },
-  "peerDependenciesMeta": { "react": { "optional": true } },
-  "devDependencies": { "react": "18.3.1", "react-dom": "18.3.1" },
-  "keywords": ["react", "react-native", "hook", "timezone", "time-zone", "working-hours", "availability", "overlap", "intl", "dst", "freelancer", "remote"],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "peerDependencies": {
+    "react": ">=16.8"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "keywords": [
+    "react",
+    "react-native",
+    "hook",
+    "timezone",
+    "time-zone",
+    "working-hours",
+    "availability",
+    "overlap",
+    "intl",
+    "dst",
+    "freelancer",
+    "remote",
+    "react-hooks",
+    "hooks",
+    "business-hours",
+    "online-status",
+    "time-zone-converter",
+    "typescript"
+  ],
   "author": "Hanif Mohammad (https://hanif-2000.github.io)",
   "license": "MIT",
-  "repository": { "type": "git", "url": "git+https://github.com/hanif-2000/use-timezone-overlap.git" },
-  "bugs": { "url": "https://github.com/hanif-2000/use-timezone-overlap/issues" },
-  "homepage": "https://lightcode.in"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hanif-2000/use-timezone-overlap.git"
+  },
+  "bugs": {
+    "url": "https://github.com/hanif-2000/use-timezone-overlap/issues"
+  },
+  "homepage": "https://hanif-2000.github.io/open-source/#use-timezone-overlap"
 }
