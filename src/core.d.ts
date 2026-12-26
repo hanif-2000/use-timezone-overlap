@@ -22,6 +22,7 @@ export interface OverlapOptions {
 
 export interface OverlapWindow {
   start: Date;
+  /** Always after `start`: a shift that falls entirely inside a DST gap is skipped. */
   end: Date;
   /** `start` formatted as a time in the viewer's time zone, e.g. "11:30 PM". */
   startInViewer: string;
@@ -29,7 +30,7 @@ export interface OverlapWindow {
   endInViewer: string;
   /** Weekday of `start` in the viewer's time zone, e.g. "Mon". */
   startDayInViewer: string;
-  /** Whole minutes from `now` until `start` (negative once started). */
+  /** Minutes from `now` until `start`, rounded up to a whole minute: 0 during the first minute after the start, negative after that. Never -0. */
   startsInMinutes: number;
 }
 
@@ -46,7 +47,7 @@ export interface OverlapResult {
   isWorkDay: boolean;
   /** The working window in progress right now, or null when the host is off. */
   window: OverlapWindow | null;
-  /** The next working window to start after now (skips non-working days); null only when `workDays` is empty. */
+  /** The next working window to start after now (skips non-working days and shifts that fall entirely inside a DST gap); null only when `workDays` is empty. */
   nextWindow: OverlapWindow | null;
   /** Minutes the host's working windows overlap the viewer's working window on the viewer's current date. */
   overlapMinutes: number;
@@ -67,6 +68,11 @@ export interface WallClock {
 /** Throws an Error for an invalid time zone, time string or `workDays`. */
 export function getOverlap(options: OverlapOptions): OverlapResult;
 export function offsetMinutes(date: Date, timeZone: string): number;
+/**
+ * Repeated local time → earlier occurrence; non-existent local time → moved forward by the gap.
+ * Fields roll over like `Date.UTC` (so years 0–99 are read as 1900–1999). Offsets with seconds
+ * (historical dates only) are rounded to the minute.
+ */
 export function zonedTimeToDate(
   fields: { year: number; month: number; day: number; hour?: number; minute?: number },
   timeZone: string,

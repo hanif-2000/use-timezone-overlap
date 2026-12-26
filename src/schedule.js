@@ -6,7 +6,8 @@
  * and when the current window ends or the next one starts; `refreshMs` caps the wait.
  */
 export function refreshDelay(result, nowMs, { refreshMs, fixedNow }) {
-  if (!result || result.error || fixedNow || !refreshMs) return null;
+  // refreshMs must be a positive, finite number; anything else means "off".
+  if (!result || result.error || fixedNow || !Number.isFinite(refreshMs) || refreshMs <= 0) return null;
   const candidates = [60_000 - (nowMs % 60_000)];
   for (const d of [result.window?.end, result.nextWindow?.start]) {
     if (d && d.getTime() > nowMs) candidates.push(d.getTime() - nowMs);
