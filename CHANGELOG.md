@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.4
+
+### Fixed
+- **`nextWindow` skipped a shift about to start on Greenland's spring-forward night.** In `America/Nuuk` and `America/Scoresbysund` the clocks jump from 23:00 to 00:00, so a shift starting at 23:00–23:59 on that Saturday really starts just after midnight on Sunday. Between midnight and that start, `nextWindow` pointed at the following night (or the following week). Example: Nuuk 23:30–07:00 at 00:10 on Sun 29 Mar 2026 said the next shift was 1400 minutes away instead of 20.
+- **Windows that end before they start.** A shift that falls entirely inside a skipped hour (e.g. New York 02:30–03:00 on 8 Mar 2026) was returned as `nextWindow` with `end` earlier than `start`, or with zero length. Such a shift is now left out for that day and `nextWindow` moves on to the next real one.
+- **`startsInMinutes` could be `-0`** during the first minute after a window started (printed as "-0" by `toFixed` and `Intl.NumberFormat`). It is now `0`.
+- Hook: a negative `refreshMs` made the hook re-render in a tight loop. A `refreshMs` that is `0`, negative, `NaN` or `Infinity` now turns refreshing off.
+- Hook: when the options changed, the result was computed for the time of the last refresh — the mount time when `refreshMs` was `0`. It now uses the current time. A fixed `now` and `ssr: true` behave as before.
+- Hook: calling `useTimezoneOverlap()` with no options returns `{ error }` instead of throwing.
+
+### Docs
+- README and types now say that `startsInMinutes` is `0` during the first minute after the start, that `refreshMs` values above one minute have no extra effect, and list the known limits for historical dates (calendar days skipped or repeated across midnight, UTC offsets with seconds).
+
 ## 0.2.3
 
 ### Docs

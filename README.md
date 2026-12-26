@@ -52,7 +52,7 @@ export function Availability() {
 }
 ```
 
-The hook re-computes when your current window ends or the next one starts, and at each minute boundary (so `hostNow` / `viewerNow` stay current) — never waiting longer than `refreshMs`. If you pass a fixed `now`, it doesn't refresh at all.
+The hook re-computes when your current window ends or the next one starts, and at each minute boundary (so `hostNow` / `viewerNow` stay current) — never waiting longer than `refreshMs`. Because of the minute boundary, the wait is never longer than about a minute, whatever `refreshMs` is. If you pass a fixed `now`, it doesn't refresh at all. When the options change, the result is computed with the current time (unless `now` is fixed), even with refreshing off.
 
 ### Next.js / server rendering
 
@@ -109,7 +109,7 @@ Real output:
 }
 ```
 
-`getOverlap` throws an `Error` for an invalid time zone, time or `workDays`; the hook returns `{ error }` instead of throwing.
+`getOverlap` throws an `Error` for an invalid time zone, time or `workDays`; the hook returns `{ error }` instead of throwing (also when it is called with no options).
 
 ## Options
 
@@ -122,7 +122,7 @@ Real output:
 | `viewerHours` | `{ start: "09:00", end: "17:00" }` | The visitor's working day, used for `overlapMinutes` |
 | `locale` | runtime default | Locale for the formatted times |
 | `now` | current time | Fix the time (tests, SSR). Turns the hook's refresh off |
-| `refreshMs` (hook only) | `60000` | Longest wait between re-computations; `0` turns refreshing off |
+| `refreshMs` (hook only) | `60000` | Longest wait between re-computations, in ms. Values above one minute have no extra effect, because the hook also re-computes at each minute boundary. `0`, a negative number, `NaN` or `Infinity` turns refreshing off |
 | `ssr` (hook only) | `false` | Return `null` until mounted, for server rendering |
 
 ## Returns
@@ -132,11 +132,11 @@ Real output:
 | `isWorkingNow` | A working window is in progress right now |
 | `isWorkDay` | Today (your calendar day, in your time zone) is one of `workDays` |
 | `window` | The working window in progress — `null` when you're off (after hours, before hours, or a day off) |
-| `nextWindow` | The next working window to start, skipping days off. `null` only if `workDays` is empty |
+| `nextWindow` | The next working window to start, skipping days off. `null` only if `workDays` is empty. `end` is always after `start` (see Notes for shifts inside a skipped hour) |
 | `…start` / `…end` | The window as `Date`s |
 | `…startInViewer` / `…endInViewer` | The same, formatted as times in the visitor's time zone |
 | `…startDayInViewer` | Weekday of the start in the visitor's time zone, e.g. `"Mon"` |
-| `…startsInMinutes` | Minutes from `now` until the start (negative once started) |
+| `…startsInMinutes` | Minutes from `now` until the start, rounded up to a whole minute: `0` during the first minute after the start, negative after that |
 | `overlapMinutes` | Minutes your working windows overlap the visitor's working window on the visitor's current date (whatever weekday it is for them) |
 | `hostNow` / `viewerNow` | Current time in each zone, formatted |
 | `sameTimeZone` | Both zones have the same offset right now |
@@ -145,11 +145,13 @@ Real output:
 
 Also exported (from both entry points): `offsetMinutes(date, timeZone)`, `zonedTimeToDate({year, month, day, hour, minute}, timeZone)`, `wallClock(date, timeZone)`, `viewerTimeZone()`, `isValidTimeZone(timeZone)` and `parseHm("09:30")`.
 
-`zonedTimeToDate` resolves a local time that happens twice (when DST ends) to the earlier occurrence, and a local time that doesn't exist (when DST starts) by moving it forward by the gap — 02:30 on a US spring-forward day becomes 03:30, like Temporal's `"compatible"`.
+`zonedTimeToDate` resolves a local time that happens twice (when DST ends) to the earlier occurrence, and a local time that doesn't exist (when DST starts) by moving it forward by the gap — 02:30 on a US spring-forward day becomes 03:30, like Temporal's `"compatible"`. Out-of-range fields roll over like `Date.UTC`, which also means years 0–99 are read as 1900–1999.
 
 ## Notes
 
 - Needs `Intl.DateTimeFormat` with time zone support, including `formatToParts` and the `hourCycle` option — available in Node and modern browsers. **Not yet tested on React Native's Hermes engine**: check that your Hermes version's `Intl` supports `timeZone`, `formatToParts` and `hourCycle` before relying on it.
+- A shift that falls entirely inside a skipped hour (for example 02:30–03:00 on a US spring-forward day) has no real length that day, so it is left out: it is never returned as `window` or `nextWindow`, and adds nothing to `overlapMinutes`.
+- Limits: results are checked against current time zone rules. Two kinds of historical date are not handled: days where the calendar itself skips or repeats across midnight (Samoa's missing 30 Dec 2011, Newfoundland's 00:01 changes before 2011) can give a wrong `isWorkingNow`, `nextWindow` or `overlapMinutes`, and UTC offsets with seconds (for example Liberia before 1972, −0:44:30) are rounded to the minute, so `zonedTimeToDate` can be up to 30 seconds off.
 - The package is ESM-only. With TypeScript `"moduleResolution": "bundler"` the types work as is; with `"node16"` / `"nodenext"`, import it from an ES module (`.mts` or `"type": "module"`).
 
 ## More packages by Hanif Mohammad

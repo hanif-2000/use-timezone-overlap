@@ -9,14 +9,15 @@ export {
 /**
  * React / React Native hook: a host's working hours seen from the viewer's time zone.
  * Re-computes when the next window starts or ends and at each minute boundary
- * (never waiting longer than `refreshMs`, default 60 s). Passing a fixed `now` turns refreshing off.
+ * (never waiting longer than `refreshMs`, default 60 s). Passing a fixed `now` turns refreshing off,
+ * and so does a `refreshMs` that is not a positive, finite number.
  *
  * Returns `null` before mount when `ssr: true`, `{ error }` for invalid options, otherwise the overlap.
  *
  * @param {Parameters<typeof getOverlap>[0] & {refreshMs?: number, ssr?: boolean}} options
  */
 export function useTimezoneOverlap(options) {
-  const { refreshMs = 60_000, ssr = false, ...rest } = options;
+  const { refreshMs = 60_000, ssr = false, ...rest } = options ?? {};
   const fixedNow = rest.now != null;
   const [mounted, setMounted] = useState(!ssr);
   const [tick, setTick] = useState(() => Date.now());
@@ -32,7 +33,10 @@ export function useTimezoneOverlap(options) {
   const result = useMemo(() => {
     if (!mounted) return null;
     try {
-      return { ...getOverlap({ ...rest, now: rest.now ?? new Date(tick) }), error: null };
+      // Without a fixed `now`, read the clock at the moment of computing: `tick`
+      // only says when to re-compute. Otherwise an options change would be
+      // computed for the time of the last tick (the mount time when refreshMs is 0).
+      return { ...getOverlap({ ...rest, now: rest.now ?? new Date() }), error: null };
     } catch (error) {
       return { error };
     }

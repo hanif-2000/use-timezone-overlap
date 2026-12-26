@@ -148,7 +148,7 @@ function describe(win, viewerTz, locale, now) {
     startInViewer: fmt(win.start, viewerTz, locale),
     endInViewer: fmt(win.end, viewerTz, locale),
     startDayInViewer: fmt(win.start, viewerTz, locale, { weekday: 'short' }),
-    startsInMinutes: Math.ceil((win.start.getTime() - now.getTime()) / MINUTE),
+    startsInMinutes: Math.ceil((win.start.getTime() - now.getTime()) / MINUTE) || 0, // never -0
   };
 }
 
@@ -176,6 +176,9 @@ export function getOverlap(options) {
   const locale = options.locale;
   const t = now.getTime();
   const works = (w) => host.workDays.includes(w.weekday);
+  // A shift that falls inside a DST gap can resolve to an empty or inverted
+  // window (02:30–03:00 on a US spring-forward day → 03:30–03:00). Those are skipped.
+  const real = (w) => w.end.getTime() > w.start.getTime();
 
   // A window belongs to the host calendar day it starts on, so an overnight
   // shift that started yesterday may still be running.
@@ -183,13 +186,17 @@ export function getOverlap(options) {
   let current = null;
   for (const k of [-1, 0]) {
     const w = windowOn(addDays(hostToday, k), host);
-    if (works(w) && t >= w.start.getTime() && t < w.end.getTime()) current = w;
+    if (works(w) && real(w) && t >= w.start.getTime() && t < w.end.getTime()) current = w;
   }
 
+  // Starts at yesterday: a start inside a DST gap that ends at midnight moves
+  // into the next calendar day (Greenland: Saturday 23:30 → Sunday 00:30), so
+  // yesterday's window may not have started yet. Looks two weeks ahead, so a
+  // skipped shift on the only working day of the week still finds the next one.
   let next = null;
-  for (let k = 0; k <= 8 && !next && host.workDays.length; k++) {
+  for (let k = -1; k <= 15 && !next && host.workDays.length; k++) {
     const w = windowOn(addDays(hostToday, k), host);
-    if (works(w) && w.start.getTime() > t) next = w;
+    if (works(w) && real(w) && w.start.getTime() > t) next = w;
   }
 
   // Overlap with the viewer's working window on the viewer's current date.
