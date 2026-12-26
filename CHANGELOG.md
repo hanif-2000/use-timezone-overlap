@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0
+
+### Added
+- `window.endsInMinutes`: minutes until the working window in progress ends, rounded up to a whole minute (so at least `1`), for "online for another 45 min". Only on `window`; `nextWindow` does not have it.
+- `startInHost`, `endInHost` and `startDayInHost` on `window` and `nextWindow`: the same times as the `…InViewer` fields, formatted in your own time zone with the same locale, so "10:00 AM – 10:00 PM my time = 11:30 PM – 11:30 AM your time" needs no second formatter.
+- `now` also accepts milliseconds since 1970 or an ISO 8601 string (`"2026-11-16T17:30:00Z"`). In the hook, either one turns refreshing off, like a `Date`.
+- TypeScript: `CurrentWindow` (an `OverlapWindow` plus `endsInMinutes`) is the type of `window`.
+
+### Changed
+- An invalid `now` (an invalid `Date`, `NaN`, a string that is not an ISO date, or another type) now throws a clear `Error` — `Invalid now "…"` — instead of a `RangeError` or `TypeError` from inside. The hook returns it as `{ error }`.
+
+### Internal
+- CI also runs on Node 24.
+
 ## 0.2.4
 
 ### Fixed

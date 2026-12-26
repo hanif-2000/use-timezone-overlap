@@ -141,15 +141,39 @@ function fmt(date, timeZone, locale, options = TIME) {
   return f.format(date);
 }
 
-function describe(win, viewerTz, locale, now) {
+const WEEKDAY = { weekday: 'short' };
+function describe(win, viewerTz, hostTz, locale, now) {
   return {
     start: win.start,
     end: win.end,
     startInViewer: fmt(win.start, viewerTz, locale),
     endInViewer: fmt(win.end, viewerTz, locale),
-    startDayInViewer: fmt(win.start, viewerTz, locale, { weekday: 'short' }),
+    startDayInViewer: fmt(win.start, viewerTz, locale, WEEKDAY),
+    startInHost: fmt(win.start, hostTz, locale),
+    endInHost: fmt(win.end, hostTz, locale),
+    startDayInHost: fmt(win.start, hostTz, locale, WEEKDAY),
     startsInMinutes: Math.ceil((win.start.getTime() - now.getTime()) / MINUTE) || 0, // never -0
   };
+}
+
+// Rounded up, like startsInMinutes: a window in progress always has time left,
+// so this is at least 1 ("online for another 1 min" with 20 seconds to go, never 0).
+const minutesUntil = (date, now) => Math.ceil((date.getTime() - now.getTime()) / MINUTE) || 0;
+
+// ISO 8601 only: other date strings are parsed differently from engine to engine.
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+
+/** `now` as a Date: accepts a Date, epoch milliseconds or an ISO date string. */
+function toDate(value) {
+  if (value == null) return new Date();
+  let date = null;
+  if (typeof value === 'object' && typeof value.getTime === 'function') date = value;
+  else if (typeof value === 'number') date = new Date(value);
+  else if (typeof value === 'string' && ISO_DATE.test(value.trim())) date = new Date(value.trim());
+  if (!date || Number.isNaN(date.getTime())) {
+    throw new Error(`Invalid now "${String(value)}" — use a Date, milliseconds since 1970, or an ISO date string, e.g. "2026-11-16T17:30:00Z"`);
+  }
+  return date;
 }
 
 /**
@@ -162,12 +186,12 @@ function describe(win, viewerTz, locale, now) {
  * @param {number[]} [options.workDays]  Host working weekdays, 0 = Sunday (default Mon–Fri)
  * @param {string} [options.viewerTimeZone]  Defaults to the device's time zone
  * @param {{start?: string, end?: string}} [options.viewerHours]  Viewer's own working hours for the overlap (default 09:00–17:00)
- * @param {Date} [options.now]           Defaults to the current time
+ * @param {Date|number|string} [options.now]  A Date, epoch milliseconds or an ISO date string. Defaults to the current time
  * @param {string} [options.locale]      Locale for formatted times
  */
 export function getOverlap(options) {
   const host = config(options, 'timeZone');
-  const now = options.now ?? new Date();
+  const now = toDate(options.now);
   const viewerTz = options.viewerTimeZone ?? viewerTimeZone();
   const viewer = config(
     { timeZone: viewerTz, start: options.viewerHours?.start, end: options.viewerHours?.end },
@@ -221,8 +245,8 @@ export function getOverlap(options) {
     viewerNow: fmt(now, viewerTz, locale),
     isWorkingNow: current !== null,
     isWorkDay: works(hostToday),
-    window: current && describe(current, viewerTz, locale, now),
-    nextWindow: next && describe(next, viewerTz, locale, now),
+    window: current && { ...describe(current, viewerTz, host.timeZone, locale, now), endsInMinutes: minutesUntil(current.end, now) },
+    nextWindow: next && describe(next, viewerTz, host.timeZone, locale, now),
     overlapMinutes,
     offsetDifferenceMinutes: offsetMinutes(now, viewerTz) - offsetMinutes(now, host.timeZone),
   };
