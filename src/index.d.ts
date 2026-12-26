@@ -9,6 +9,7 @@ export interface UseTimezoneOverlapOptions extends OverlapOptions {
    * Infinity turns refreshing off. Ignored when `now` is set.
    */
   refreshMs?: number;
+  // `now` (inherited) may be a Date, epoch milliseconds or an ISO string; any of them turns refreshing off.
   /** Return null until mounted, so server and client render the same markup (default false). */
   ssr?: boolean;
 }

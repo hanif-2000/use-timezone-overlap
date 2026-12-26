@@ -14,8 +14,12 @@ export interface OverlapOptions {
   viewerTimeZone?: string;
   /** Viewer's own working hours, used for `overlapMinutes` (default 09:00–17:00). */
   viewerHours?: { start?: string; end?: string };
-  /** Fix the current time (tests, SSR). Defaults to now. */
-  now?: Date;
+  /**
+   * Fix the current time (tests, SSR): a Date, milliseconds since 1970, or an ISO 8601 string
+   * such as "2026-11-16T17:30:00Z" (a string with no offset is read as the device's local time,
+   * a date alone as midnight UTC). Defaults to now. Anything else throws.
+   */
+  now?: Date | number | string;
   /** Locale for formatted times. Defaults to the runtime locale. */
   locale?: string;
 }
@@ -30,8 +34,20 @@ export interface OverlapWindow {
   endInViewer: string;
   /** Weekday of `start` in the viewer's time zone, e.g. "Mon". */
   startDayInViewer: string;
+  /** `start` formatted as a time in the host's time zone, e.g. "10:00 AM". */
+  startInHost: string;
+  /** `end` formatted as a time in the host's time zone. */
+  endInHost: string;
+  /** Weekday of `start` in the host's time zone, e.g. "Tue". Can differ from `startDayInViewer`. */
+  startDayInHost: string;
   /** Minutes from `now` until `start`, rounded up to a whole minute: 0 during the first minute after the start, negative after that. Never -0. */
   startsInMinutes: number;
+}
+
+/** The window in progress: an `OverlapWindow` plus the time left in it. */
+export interface CurrentWindow extends OverlapWindow {
+  /** Minutes from `now` until `end`, rounded up to a whole minute, so always at least 1. */
+  endsInMinutes: number;
 }
 
 export interface OverlapResult {
@@ -46,7 +62,7 @@ export interface OverlapResult {
   /** The host's current calendar date is one of `workDays`. */
   isWorkDay: boolean;
   /** The working window in progress right now, or null when the host is off. */
-  window: OverlapWindow | null;
+  window: CurrentWindow | null;
   /** The next working window to start after now (skips non-working days and shifts that fall entirely inside a DST gap); null only when `workDays` is empty. */
   nextWindow: OverlapWindow | null;
   /** Minutes the host's working windows overlap the viewer's working window on the viewer's current date. */
@@ -65,7 +81,7 @@ export interface WallClock {
   weekday: Weekday;
 }
 
-/** Throws an Error for an invalid time zone, time string or `workDays`. */
+/** Throws an Error for an invalid time zone, time string, `workDays` or `now`. */
 export function getOverlap(options: OverlapOptions): OverlapResult;
 export function offsetMinutes(date: Date, timeZone: string): number;
 /**

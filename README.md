@@ -102,6 +102,9 @@ Real output:
     "startInViewer": "11:30 PM",
     "endInViewer": "11:30 AM",
     "startDayInViewer": "Mon",
+    "startInHost": "10:00 AM",
+    "endInHost": "10:00 PM",
+    "startDayInHost": "Tue",
     "startsInMinutes": 660
   },
   "overlapMinutes": 150,
@@ -109,7 +112,7 @@ Real output:
 }
 ```
 
-`getOverlap` throws an `Error` for an invalid time zone, time or `workDays`; the hook returns `{ error }` instead of throwing (also when it is called with no options).
+`getOverlap` throws an `Error` for an invalid time zone, time, `workDays` or `now`; the hook returns `{ error }` instead of throwing (also when it is called with no options).
 
 ## Options
 
@@ -121,7 +124,7 @@ Real output:
 | `viewerTimeZone` | device time zone | The visitor's time zone |
 | `viewerHours` | `{ start: "09:00", end: "17:00" }` | The visitor's working day, used for `overlapMinutes` |
 | `locale` | runtime default | Locale for the formatted times |
-| `now` | current time | Fix the time (tests, SSR). Turns the hook's refresh off |
+| `now` | current time | Fix the time (tests, SSR): a `Date`, milliseconds since 1970, or an ISO 8601 string such as `"2026-11-16T17:30:00Z"`. Anything else is an error. Turns the hook's refresh off |
 | `refreshMs` (hook only) | `60000` | Longest wait between re-computations, in ms. Values above one minute have no extra effect, because the hook also re-computes at each minute boundary. `0`, a negative number, `NaN` or `Infinity` turns refreshing off |
 | `ssr` (hook only) | `false` | Return `null` until mounted, for server rendering |
 
@@ -136,7 +139,10 @@ Real output:
 | `…start` / `…end` | The window as `Date`s |
 | `…startInViewer` / `…endInViewer` | The same, formatted as times in the visitor's time zone |
 | `…startDayInViewer` | Weekday of the start in the visitor's time zone, e.g. `"Mon"` |
+| `…startInHost` / `…endInHost` | The same times in your own time zone, e.g. `"10:00 AM"` / `"10:00 PM"` |
+| `…startDayInHost` | Weekday of the start in your time zone. It can differ from `startDayInViewer` |
 | `…startsInMinutes` | Minutes from `now` until the start, rounded up to a whole minute: `0` during the first minute after the start, negative after that |
+| `window.endsInMinutes` | Minutes from `now` until the window in progress ends, rounded up to a whole minute, so at least `1` ("online for another 45 min"). Only on `window`, not on `nextWindow` |
 | `overlapMinutes` | Minutes your working windows overlap the visitor's working window on the visitor's current date (whatever weekday it is for them) |
 | `hostNow` / `viewerNow` | Current time in each zone, formatted |
 | `sameTimeZone` | Both zones have the same offset right now |
@@ -152,6 +158,7 @@ Also exported (from both entry points): `offsetMinutes(date, timeZone)`, `zonedT
 - Needs `Intl.DateTimeFormat` with time zone support, including `formatToParts` and the `hourCycle` option — available in Node and modern browsers. **Not yet tested on React Native's Hermes engine**: check that your Hermes version's `Intl` supports `timeZone`, `formatToParts` and `hourCycle` before relying on it.
 - A shift that falls entirely inside a skipped hour (for example 02:30–03:00 on a US spring-forward day) has no real length that day, so it is left out: it is never returned as `window` or `nextWindow`, and adds nothing to `overlapMinutes`.
 - Limits: results are checked against current time zone rules. Two kinds of historical date are not handled: days where the calendar itself skips or repeats across midnight (Samoa's missing 30 Dec 2011, Newfoundland's 00:01 changes before 2011) can give a wrong `isWorkingNow`, `nextWindow` or `overlapMinutes`, and UTC offsets with seconds (for example Liberia before 1972, −0:44:30) are rounded to the minute, so `zonedTimeToDate` can be up to 30 seconds off.
+- A `now` string must be ISO 8601. With no offset (`"2026-11-16T17:30"`) JavaScript reads it as the device's local time, and a date alone (`"2026-11-16"`) as midnight UTC, so include `Z` or an offset to be exact.
 - The package is ESM-only. With TypeScript `"moduleResolution": "bundler"` the types work as is; with `"node16"` / `"nodenext"`, import it from an ES module (`.mts` or `"type": "module"`).
 
 ## More packages by Hanif Mohammad
