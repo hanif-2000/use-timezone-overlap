@@ -69,7 +69,7 @@ test('refresh stays off for a fixed now of any accepted kind', () => {
 
 test('the README "Real output" block is exactly what the code returns', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-  const block = /Real output:\s+```json\n([\s\S]*?)\n```/.exec(readme);
+  const block = /Real output:\s+```json\r?\n([\s\S]*?)\r?\n```/.exec(readme);
   assert.ok(block, 'block not found');
   const actual = JSON.parse(JSON.stringify(viaDate).replace(/[\u202f\u00a0]/g, ' '));
   assert.deepEqual(JSON.parse(block[1]), actual);
